@@ -381,8 +381,13 @@ class PrewarmerApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("Game HDD Prewarmer — 机械硬盘冷启动预热")
-        self.geometry("780x600")
-        self.minsize(700, 560)
+        # Tk 的点值字号会自动跟随系统 DPI 缩放，但几何尺寸与像素间距不会，
+        # 因此这里按实际 DPI 单独换算，保证 150%/200% 缩放下窗口和留白同步放大。
+        self.ui_scale = self.winfo_fpixels("1i") / 96.0
+        width = min(self._px(780), self.winfo_screenwidth())
+        height = min(self._px(600), self.winfo_screenheight())
+        self.geometry(f"{width}x{height}")
+        self.minsize(min(self._px(700), width), min(self._px(560), height))
         self.events: "queue.Queue[tuple]" = queue.Queue()
         self.busy = False
         self._build_ui()
@@ -390,13 +395,18 @@ class PrewarmerApp(tk.Tk):
 
     # ---------- 界面 ----------
 
+    def _px(self, value: float) -> int:
+        """把 96 DPI 下的设计像素换算成当前缩放下的实际像素。"""
+        return int(round(value * self.ui_scale))
+
     def _build_ui(self) -> None:
         style = ttk.Style(self)
         if "vista" in style.theme_names():
             style.theme_use("vista")
         style.configure("Hint.TLabel", foreground="#666666")
 
-        outer = ttk.Frame(self, padding=16)
+        px = self._px
+        outer = ttk.Frame(self, padding=px(16))
         outer.pack(fill="both", expand=True)
 
         ttk.Label(outer, text="Game HDD Prewarmer", font=("Segoe UI", 16, "bold")).pack(anchor="w")
@@ -404,51 +414,57 @@ class PrewarmerApp(tk.Tk):
             outer,
             text="把游戏目录里的小文件按磁盘物理顺序读入系统页面缓存，缩短机械硬盘的冷启动暖机时间。",
             style="Hint.TLabel",
-        ).pack(anchor="w", pady=(2, 12))
+        ).pack(anchor="w", pady=(px(2), px(12)))
 
-        options = ttk.LabelFrame(outer, text="预热设置", padding=12)
+        options = ttk.LabelFrame(outer, text="预热设置", padding=px(12))
         options.pack(fill="x")
         options.columnconfigure(1, weight=1)
 
-        ttk.Label(options, text="游戏文件夹").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        ttk.Label(options, text="游戏文件夹").grid(row=0, column=0, sticky="w", padx=(0, px(8)))
         self.folder_var = tk.StringVar()
         self.folder_entry = ttk.Entry(options, textvariable=self.folder_var)
         self.folder_entry.grid(row=0, column=1, sticky="ew")
         self.browse_button = ttk.Button(options, text="浏览…", command=self._browse)
-        self.browse_button.grid(row=0, column=2, padx=(8, 0))
+        self.browse_button.grid(row=0, column=2, padx=(px(8), 0))
 
-        ttk.Label(options, text="缓存总量上限").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(10, 0))
+        ttk.Label(options, text="缓存总量上限").grid(
+            row=1, column=0, sticky="w", padx=(0, px(8)), pady=(px(10), 0)
+        )
         size_row = ttk.Frame(options)
-        size_row.grid(row=1, column=1, sticky="w", pady=(10, 0))
+        size_row.grid(row=1, column=1, sticky="w", pady=(px(10), 0))
         self.budget_var = tk.StringVar(value="10")
         self.budget_spin = ttk.Spinbox(
             size_row, from_=1, to=200, increment=1, width=8, textvariable=self.budget_var
         )
         self.budget_spin.pack(side="left")
-        ttk.Label(size_row, text="GB", style="Hint.TLabel").pack(side="left", padx=(6, 0))
+        ttk.Label(size_row, text="GB", style="Hint.TLabel").pack(side="left", padx=(px(6), 0))
 
-        ttk.Label(options, text="单文件体积上限").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=(10, 0))
+        ttk.Label(options, text="单文件体积上限").grid(
+            row=2, column=0, sticky="w", padx=(0, px(8)), pady=(px(10), 0)
+        )
         file_row = ttk.Frame(options)
-        file_row.grid(row=2, column=1, sticky="w", pady=(10, 0))
+        file_row.grid(row=2, column=1, sticky="w", pady=(px(10), 0))
         self.max_file_var = tk.StringVar(value="4")
         self.max_file_spin = ttk.Spinbox(
             file_row, from_=1, to=4096, increment=1, width=8, textvariable=self.max_file_var
         )
         self.max_file_spin.pack(side="left")
-        ttk.Label(file_row, text="MB（只预热小于该值的文件）", style="Hint.TLabel").pack(side="left", padx=(6, 0))
+        ttk.Label(file_row, text="MB（只预热小于该值的文件）", style="Hint.TLabel").pack(
+            side="left", padx=(px(6), 0)
+        )
 
         action = ttk.Frame(outer)
-        action.pack(fill="x", pady=(14, 0))
+        action.pack(fill="x", pady=(px(14), 0))
         self.start_button = ttk.Button(action, text="扫描并预热", command=self._on_start)
         self.start_button.pack(side="left")
         ttk.Label(
             action,
             text="预热完成后请尽快启动游戏本体，间隔越短，缓存越不容易被系统回收。",
             style="Hint.TLabel",
-        ).pack(side="left", padx=(12, 0))
+        ).pack(side="left", padx=(px(12), 0))
 
         progress = ttk.Frame(outer)
-        progress.pack(fill="x", pady=(12, 4))
+        progress.pack(fill="x", pady=(px(12), px(4)))
         self.progress_bar = ttk.Progressbar(progress, mode="determinate", maximum=1.0)
         self.progress_bar.pack(fill="x")
         self.status_var = tk.StringVar(value="等待开始")
@@ -458,10 +474,10 @@ class PrewarmerApp(tk.Tk):
         ttk.Label(status_row, textvariable=self.status_var).pack(side="left")
         ttk.Label(status_row, textvariable=self.detail_var, style="Hint.TLabel").pack(side="right")
 
-        log_frame = ttk.LabelFrame(outer, text="运行日志", padding=8)
-        log_frame.pack(fill="both", expand=True, pady=(12, 0))
+        log_frame = ttk.LabelFrame(outer, text="运行日志", padding=px(8))
+        log_frame.pack(fill="both", expand=True, pady=(px(12), 0))
         log_header = ttk.Frame(log_frame)
-        log_header.pack(fill="x", pady=(0, 6))
+        log_header.pack(fill="x", pady=(0, px(6)))
         ttk.Button(log_header, text="清空日志", command=self._clear_log).pack(side="right")
         self.log_view = ScrolledText(log_frame, height=14, wrap="word", state="disabled", borderwidth=0)
         self.log_view.pack(fill="both", expand=True)
