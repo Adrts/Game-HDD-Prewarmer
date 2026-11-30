@@ -1,13 +1,4 @@
-r"""Game HDD Prewarmer —— 机械硬盘冷启动预热器（单文件版）。
-
-按磁盘物理扇区顺序把游戏目录里的小文件读入 Windows 页面缓存，
-随后让用户尽快启动游戏，减少机械盘随机小 IO 造成的暖机卡顿。
-
-流程：选择游戏目录 → 设置缓存上限与单文件上限 → 扫描 →
-      按物理位置排序并截断 → 确认 → 串行读取 → 提示启动游戏。
-
-运行：.\.venv\Scripts\python.exe main.py
-"""
+r"""Game HDD Prewarmer —— 机械硬盘冷启动预热器"""
 
 from __future__ import annotations
 
@@ -131,6 +122,7 @@ def first_lcn(path: str) -> Optional[int]:
 
 
 def _first_extent_lcn(buffer, size: int) -> Optional[int]:
+    """从 RETRIEVAL_POINTERS_BUFFER 原始缓冲区里取第一个非稀疏区间的 LCN。"""
     header_size = ctypes.sizeof(_RetrievalPointersHeader)
     if size < header_size:
         return None
@@ -352,7 +344,7 @@ def warm(
 
 
 # =============================================================================
-# 四、图形界面
+# 四、图形界面：单窗口流程，后台线程通过事件队列回传进度
 # =============================================================================
 
 
@@ -384,6 +376,7 @@ class PrewarmerApp(tk.Tk):
         # Tk 的点值字号会自动跟随系统 DPI 缩放，但几何尺寸与像素间距不会，
         # 因此这里按实际 DPI 单独换算，保证 150%/200% 缩放下窗口和留白同步放大。
         self.ui_scale = self.winfo_fpixels("1i") / 96.0
+        # 高缩放下窗口可能比屏幕还大，按屏幕尺寸夹一下，避免超出可视区域。
         width = min(self._px(780), self.winfo_screenwidth())
         height = min(self._px(600), self.winfo_screenheight())
         self.geometry(f"{width}x{height}")
@@ -392,8 +385,6 @@ class PrewarmerApp(tk.Tk):
         self.busy = False
         self._build_ui()
         self.after(80, self._poll_events)
-
-    # ---------- 界面 ----------
 
     def _px(self, value: float) -> int:
         """把 96 DPI 下的设计像素换算成当前缩放下的实际像素。"""
@@ -482,8 +473,6 @@ class PrewarmerApp(tk.Tk):
         self.log_view = ScrolledText(log_frame, height=14, wrap="word", state="disabled", borderwidth=0)
         self.log_view.pack(fill="both", expand=True)
 
-    # ---------- 交互 ----------
-
     def _browse(self) -> None:
         path = filedialog.askdirectory(title="选择游戏安装目录")
         if path:
@@ -517,8 +506,6 @@ class PrewarmerApp(tk.Tk):
             daemon=True,
         ).start()
 
-    # ---------- 后台任务 ----------
-
     def _scan_worker(self, folder: str, budget: int, max_size: int) -> None:
         try:
             candidates, stats = scan(
@@ -543,7 +530,7 @@ class PrewarmerApp(tk.Tk):
                     "ordered": len(ordered),
                 },
             )
-        except Exception as exc:  # 扫描阶段的任何异常都要回到界面
+        except Exception as exc:
             self._post("error", f"扫描失败：{exc}")
 
     def _warm_worker(self, selected) -> None:
@@ -557,8 +544,6 @@ class PrewarmerApp(tk.Tk):
             self._post("done", stats)
         except Exception as exc:
             self._post("error", f"预热失败：{exc}")
-
-    # ---------- 事件循环 ----------
 
     def _post(self, kind: str, *payload) -> None:
         self.events.put((kind, payload))
@@ -668,8 +653,6 @@ class PrewarmerApp(tk.Tk):
             "间隔越短，缓存被系统回收的概率越低。",
         )
 
-    # ---------- 小工具 ----------
-
     def _set_busy(self, busy: bool) -> None:
         self.busy = busy
         state = "disabled" if busy else "normal"
@@ -691,6 +674,7 @@ class PrewarmerApp(tk.Tk):
         self.progress_bar["value"] = max(0.0, min(1.0, fraction))
 
     def _log(self, text: str) -> None:
+        """追加一行带时间戳的日志；传入空串时只插入一个空行。"""
         if not text:
             self.log_view.configure(state="normal")
             self.log_view.insert("end", "\n")
@@ -709,7 +693,7 @@ class PrewarmerApp(tk.Tk):
 
 
 # =============================================================================
-# 五、入口
+# 五、入口：DPI 感知、免责声明与主循环
 # =============================================================================
 
 NOTICE_TITLE = "使用前须知"
@@ -725,6 +709,7 @@ NOTICE_TEXT = (
 
 
 def main() -> None:
+    # 旧版 Windows 没有 shcore，设置失败时退回系统默认缩放。
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except Exception:
