@@ -712,6 +712,17 @@ class PrewarmerApp(tk.Tk):
 # 五、入口
 # =============================================================================
 
+NOTICE_TITLE = "使用前须知"
+
+NOTICE_TEXT = (
+    "使用本程序前，请阅读以下声明：\n\n"
+    "一、风险提示\n"
+    "本程序通过预先读取游戏文件的方式缩短机械硬盘冷启动时的暖机时间。"
+    "该行为有极小概率触发带有反作弊系统的游戏的反作弊机制。\n"
+    "二、软件来源\n"
+    "本程序以开源形式发布。如你是付费获取的该软件，请立刻退款。"
+)
+
 
 def main() -> None:
     try:
@@ -719,6 +730,9 @@ def main() -> None:
     except Exception:
         pass
     app = PrewarmerApp()
+    app.withdraw()
+    messagebox.showwarning(NOTICE_TITLE, NOTICE_TEXT, parent=app)
+    app.deiconify()
     app.mainloop()
 
 
